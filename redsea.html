@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="th">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Red Sea Game - 360 Joystick</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;700&family=Sarabun:wght@400;700&display=swap"
+        rel="stylesheet">
+    <style>
+        /* --- General Styling --- */
+
+        body {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Kanit', 'Sarabun', sans-serif;
+            background: #2D3748;
+        }
+
+        html {
+            height: 100%;
+        }
+
+        #game-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(to bottom, #87CEEB 0%, #4A90E2 100%);
+            position: relative;
+        }
+
+        #game-header {
+            padding: 15px 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            z-index: 50;
+        }
+
+        #game-title {
+            font-size: 28px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        #stats {
+            display: flex;
+            gap: 20px;
+            font-size: 18px;
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* --- Game Canvas and Map Structure --- */
+        #game-canvas {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: #FCD34D;
+        }
+
+        /* Barrage Warning Flash */
+        #game-canvas.barrage-alert {
+            animation: redAlert 0.5s ease-out 1;
+        }
+
+        @keyframes redAlert {
+            0% {
+                background-color: #FCD34D;
+            }
+
+            50% {
+                background-color: #FF0000;
+            }
+
+            100% {
+                background-color: #FCD34D;
+            }
+        }
+
+        /* Finish Line Styling */
+        #finish-line {
+            position: absolute;
+            top: 0;
+            left: 15%;
+            width: 70%;
+            height: 5px;
+            background: white;
+            border: 2px solid gold;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+            z-index: 10;
+        }
+
+        /* 💦 WATER WALL STYLING (THE MISSING PART) 💦 */
+        .water-wall {
+            position: absolute;
+            width: 15%;
+            /* 15% ของความกว้าง Canvas */
+            height: 100%;
+            top: 0;
+            /* ไล่เฉดสีน้ำเงินเข้มไปอ่อน */
+            background: linear-gradient(90deg, #1E40AF 0%, #3B82F6 50%, #1E40AF 100%);
+            opacity: 0.9;
+            box-shadow: inset 0 0 25px rgba(30, 64, 175, 0.9);
+            z-index: 5;
+        }
+
+        .water-wall-left {
+            left: 0;
+            animation: wave-left 3s ease-in-out infinite;
+        }
+
+        .water-wall-right {
+            right: 0;
+            animation: wave-right 3s ease-in-out infinite;
+        }
+
+        @keyframes wave-left {
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            50% {
+                transform: translateX(5px);
+            }
+        }
+
+        @keyframes wave-right {
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            50% {
+                transform: translateX(-5px);
+            }
+        }
+        /* 💦 END WATER WALL STYLING 💦 */
+
+        /* --- Game Elements --- */
+        #player {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            font-size: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            transition: none;
+        }
+
+        .enemy {
+            position: absolute;
+            width: 35px;
+            height: 35px;
+            font-size: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 8;
+        }
+
+        .power-active {
+            animation: power-flash 0.3s ease-in-out;
+            filter: brightness(1.5);
+        }
+
+        @keyframes power-flash {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+
+        /* --- UI Overlays (Unchanged) --- */
+        #instructions,
+        #game-over,
+        #victory {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 30px 40px;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 100;
+            max-width: 90%;
+        }
+
+        #victory {
+            background: rgba(16, 185, 129, 0.95);
+        }
+
+        #start-btn,
+        #restart-btn,
+        #play-again-btn {
+            margin-top: 20px;
+            padding: 12px 30px;
+            font-size: 20px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        /* --- Mobile Controls Styling (360 Joystick) --- */
+
+        #mobile-controls {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 150px;
+            pointer-events: none;
+            z-index: 60;
+            display: none;
+        }
+
+        #mobile-controls.active {
+            display: block;
+        }
+
+        #joystick-base {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 120px;
+            height: 120px;
+            background: rgba(74, 144, 226, 0.3);
+            border: 2px solid rgba(30, 64, 175, 0.5);
+            border-radius: 50%;
+            pointer-events: auto;
+        }
+
+        #joystick-thumb {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            background: #4A90E2;
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+            pointer-events: none;
+            transition: transform 0.05s ease-out;
+        }
+
+        #power-button {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            width: 80px;
+            height: 80px;
+            background: #FBBF24;
+            color: #9A3412;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+            box-shadow: 0 5px #B45309;
+            cursor: pointer;
+            transition: background 0.1s, box-shadow 0.1s;
+            pointer-events: auto;
+            line-height: 1.1;
+        }
+
+        #power-button:active {
+            box-shadow: 0 2px #B45309;
+            transform: translateY(3px);
+        }
+
+        #power-button.disabled {
+            background: #E5E7EB;
+            color: #6B7280;
+            box-shadow: 0 3px #4B5563;
+            cursor: default;
+        }
+
+        /* ปรับตำแหน่งปุ่มเมื่อมีพื้นที่ไม่พอ (Responsive) */
+        @media (max-width: 600px) {
+            #joystick-base {
+                left: 10px;
+                bottom: 10px;
+                width: 100px;
+                height: 100px;
+            }
+
+            #joystick-thumb {
+                width: 40px;
+                height: 40px;
+            }
+
+            #power-button {
+                right: 10px;
+                bottom: 10px;
+                width: 60px;
+                height: 60px;
+                font-size: 12px;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <div id="game-container">
+        <div id="game-header">
+            <div id="game-title">
+                The Red Sea
+            </div>
+            <div id="stats">
+                <div class="stat-item"><span>⏱️</span> <span id="time">0</span>
+                </div>
+                <div class="stat-item"><span>📏</span> <span id="distance">0%</span>
+                </div>
+                <div class="stat-item"><span>⚡</span> <span id="powers">1</span>
+                </div>
+            </div>
+        </div>
+        <div id="game-canvas">
+            <div class="water-wall water-wall-left"></div>
+            <div class="water-wall water-wall-right"></div>
+            <div id="finish-line"></div>
+            <div id="player">
+                🧙‍♂️
+            </div>
+        </div>
+        <div id="mobile-controls">
+            <div id="joystick-base">
+                <div id="joystick-thumb"></div>
+            </div>
+            <div id="power-button">
+                ⚡ <br>
+                **STOP**
+            </div>
+        </div>
+        <div id="instructions">
+            <h2>The Red Sea</h2>
+            <p><strong>ใช้ลูกศร/WASD หรือ จอยสติ๊ก 360° เพื่อขยับ</strong></p>
+            <p>รีบวิ่งไปให้ถึงเส้นชัย (เส้นสีขาวด้านบน) ก่อนทหารจะตามทัน!</p>
+            <p><strong>กด SPACE หรือ ปุ่ม **STOP** เพื่อใช้พลังไม้เท้า</strong> (หยุดทหารชั่วคราว มี **1 ครั้ง**)</p>
+            <p>นำโมเสสและชาวฮีบรูไปให้ถึงฝั่งตรงข้าม!</p><button id="start-btn">เริ่มเกม</button>
+        </div>
+        <div id="game-over">
+            <h2>เกมจบ!</h2>
+            <p id="game-over-message"></p><button id="restart-btn">เล่นอีกครั้ง</button>
+        </div>
+        <div id="victory">
+            <h2>🎉 ชัยชนะ! 🎉</h2>
+            <p>คุณนำโมเสสและชาวฮีบรูข้ามทะเลแดงได้สำเร็จ!</p><button id="play-again-btn">เล่นอีกครั้ง</button>
+        </div>
+    </div>
+
+    <script>
+        // #region Game Configuration and Variables
+
+        // Constants
+        const ENEMY_WIDTH = 35;
+        const ENEMY_HEIGHT = 35;
+        const ENEMY_SEEK_SPEED = 0.5;
+        const BARRAGE_INTERVAL = 3; 
+
+        // Joystick Constants (NEW)
+        const JOYSTICK_RADIUS = 60; // รัศมีของฐานจอยสติ๊ก (120px / 2)
+        const JOYSTICK_MAX_TRAVEL = 40; // ระยะที่ Thumb จะเลื่อนได้สูงสุด (สำหรับ Thumb ขนาด 50px)
+
+        // Game State Variables
+        let gameState = 'menu';
+        let player = {
+            x: 0,
+            y: 0,
+            speed: 1.2,
+            width: 40,
+            height: 40,
+            // NEW: 360 Movement Vector
+            moveX: 0,
+            moveY: 0
+        };
+
+        let enemies = [];
+        let keys = {};
+        let timeElapsed = 0;
+        let distance = 0;
+        let powers = 1;
+        let gameInterval;
+        let spawnInterval;
+        let powerActive = false;
+        let enemySpeed = 1;
+
+        // DOM Elements
+        const canvas = document.getElementById('game-canvas');
+        const playerEl = document.getElementById('player');
+        const instructionsEl = document.getElementById('instructions');
+        const gameOverEl = document.getElementById('game-over');
+        const victoryEl = document.getElementById('victory');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const mobileControlsEl = document.getElementById('mobile-controls');
+        const powerButtonEl = document.getElementById('power-button');
+
+        // Joystick Elements (NEW)
+        const joystickBase = document.getElementById('joystick-base');
+        const joystickThumb = document.getElementById('joystick-thumb');
+        let isDragging = false;
+        let activeTouchId = null; 
+
+        // #endregion
+
+        // #region Game Functions
+
+        function updateStats() {
+            document.getElementById('time').textContent = timeElapsed;
+            document.getElementById('distance').textContent = Math.min(100, Math.floor(distance)) + '%';
+            document.getElementById('powers').textContent = powers;
+
+            if (powerButtonEl) {
+                if (powers <= 0 || powerActive) {
+                    powerButtonEl.classList.add('disabled');
+                } else {
+                    powerButtonEl.classList.remove('disabled');
+                }
+            }
+        }
+
+        function checkCollision(obj1, obj2) {
+            return obj1.x < obj2.x + obj2.width &&
+                obj1.x + obj1.width > obj2.x &&
+                obj1.y < obj2.y + obj2.height &&
+                obj1.y + obj1.height > obj2.y;
+        }
+
+        function checkFinishLineCollision() {
+            const lineTop = document.getElementById('finish-line').offsetTop;
+
+            if (player.y <= lineTop) {
+                victory();
+                return true;
+            }
+            return false;
+        }
+
+        function resetGame() {
+            const wallWidth = canvas.offsetWidth * 0.15;
+            const pathCenter = canvas.offsetWidth / 2 - player.width / 2;
+
+            player.x = pathCenter;
+            player.y = canvas.offsetHeight - player.height * 2;
+            player.moveX = 0; // Reset joystick movement
+            player.moveY = 0;
+
+            enemies.forEach(enemy => enemy.el.remove());
+
+            enemies = [];
+            timeElapsed = 0;
+            distance = 0;
+            powers = 1;
+            enemySpeed = 1;
+            powerActive = false;
+
+            canvas.classList.remove('power-active');
+            gameOverEl.style.display = 'none';
+            victoryEl.style.display = 'none';
+            mobileControlsEl.classList.add('active'); // แสดงปุ่มควบคุมมือถือ
+
+            playerEl.style.left = player.x + 'px';
+            playerEl.style.top = player.y + 'px';
+
+            // Reset joystick thumb position (NEW)
+            joystickThumb.style.transform = 'translate(-50%, -50%)';
+
+            updateStats();
+        }
+
+        function endGame(message) {
+            gameState = 'over';
+            clearInterval(gameInterval);
+            clearInterval(spawnInterval);
+
+            mobileControlsEl.classList.remove('active'); 
+            document.getElementById('game-over-message').textContent = message;
+            gameOverEl.style.display = 'block';
+        }
+
+        function victory() {
+            gameState = 'victory';
+            clearInterval(gameInterval);
+            clearInterval(spawnInterval);
+
+            mobileControlsEl.classList.remove('active'); 
+            document.getElementById('distance').textContent = '100%';
+            victoryEl.style.display = 'block';
+        }
+
+        function spawnEnemy() {
+            const wallWidth = canvas.offsetWidth * 0.15;
+            const pathWidth = canvas.offsetWidth - (2 * wallWidth);
+
+            const randomX = wallWidth + (Math.random() * (pathWidth - ENEMY_WIDTH));
+
+            const enemy = {
+                x: randomX,
+                y: canvas.offsetHeight + 10,
+                width: ENEMY_WIDTH,
+                height: ENEMY_HEIGHT,
+                el: document.createElement('div')
+            };
+
+            enemy.el.className = 'enemy';
+            enemy.el.textContent = '🏇';
+            enemy.el.style.left = enemy.x + 'px';
+            enemy.el.style.top = enemy.y + 'px';
+
+            canvas.appendChild(enemy.el);
+            enemies.push(enemy);
+        }
+
+        function spawnEnemyBarrage() {
+            const wallWidth = canvas.offsetWidth * 0.15;
+            const pathWidth = canvas.offsetWidth - (2 * wallWidth);
+
+            const ENEMY_SPACING = ENEMY_WIDTH + 10;
+            const numEnemies = Math.floor(pathWidth / ENEMY_SPACING);
+
+            const totalEnemyWidth = numEnemies * ENEMY_SPACING - 10;
+            const startX = wallWidth + (pathWidth - totalEnemyWidth) / 2;
+
+            const startY = canvas.offsetHeight + 10;
+
+            for (let i = 0; i < numEnemies; i++) {
+                const enemy = {
+                    x: startX + (i * ENEMY_SPACING),
+                    y: startY,
+                    width: ENEMY_WIDTH,
+                    height: ENEMY_HEIGHT,
+                    el: document.createElement('div')
+                };
+
+                enemy.el.className = 'enemy';
+                enemy.el.textContent = '💂';
+                enemy.el.style.left = enemy.x + 'px';
+                enemy.el.style.top = enemy.y + 'px';
+
+                canvas.appendChild(enemy.el);
+                enemies.push(enemy);
+            }
+        }
+
+        function spawnObjects() {
+            if (gameState !== 'playing') return;
+
+            if (Math.random() < 0.8) {
+                spawnEnemy();
+            }
+        }
+
+        function usePower() {
+            if (powers > 0 && !powerActive) {
+                powers--;
+                powerActive = true;
+
+                canvas.classList.add('power-active');
+                powerButtonEl.classList.add('disabled');
+
+                setTimeout(() => {
+                    powerActive = false;
+                    canvas.classList.remove('power-active');
+                    updateStats();
+                }, 3000); 
+
+                updateStats();
+            }
+        }
+
+        function gameLoop() {
+            if (gameState !== 'playing') return;
+
+            const wallWidth = canvas.offsetWidth * 0.15;
+            const maxPathX = canvas.offsetWidth - wallWidth - player.width;
+            const minPathX = wallWidth;
+            const maxPathY = canvas.offsetHeight - player.height;
+            const minPathY = 0;
+
+            let finalMoveX = 0;
+            let finalMoveY = 0;
+
+            // 1. Keyboard/WASD Input
+            if (keys['arrowleft'] || keys['a']) finalMoveX = -1;
+            else if (keys['arrowright'] || keys['d']) finalMoveX = 1;
+
+            if (keys['arrowup'] || keys['w']) finalMoveY = -1;
+            else if (keys['arrowdown'] || keys['s']) finalMoveY = 1;
+
+            // 2. Joystick Input (Overrides Keyboard if active)
+            if (player.moveX !== 0 || player.moveY !== 0) {
+                finalMoveX = player.moveX;
+                finalMoveY = player.moveY;
+            }
+
+            // Normalize vector if moving diagonally (optional, but good practice)
+            if (finalMoveX !== 0 || finalMoveY !== 0) {
+                const magnitude = Math.sqrt(finalMoveX * finalMoveX + finalMoveY * finalMoveY);
+                if (magnitude > 1) {
+                    finalMoveX /= magnitude;
+                    finalMoveY /= magnitude;
+                }
+
+                // Apply movement
+                player.x = Math.max(minPathX, Math.min(maxPathX, player.x + finalMoveX * player.speed));
+                player.y = Math.max(minPathY, Math.min(maxPathY, player.y + finalMoveY * player.speed));
+            }
+
+            playerEl.style.left = player.x + 'px';
+            playerEl.style.top = player.y + 'px';
+
+            if (checkFinishLineCollision()) {
+                return;
+            }
+
+            // Distance Calculation
+            const maxGameY = canvas.offsetHeight - player.height;
+            distance = (maxGameY > 0) ? 100 - ((player.y / maxGameY) * 100) : 0;
+
+            // Move and check enemies
+            enemies = enemies.filter(enemy => {
+
+                if (enemy.x < player.x) {
+                    enemy.x += ENEMY_SEEK_SPEED;
+                } else if (enemy.x > player.x) {
+                    enemy.x -= ENEMY_SEEK_SPEED;
+                }
+
+                if (!powerActive) {
+                    enemy.y -= enemySpeed;
+                }
+
+                enemy.el.style.top = enemy.y + 'px';
+                enemy.el.style.left = enemy.x + 'px';
+
+                if (checkCollision(player, enemy)) {
+                    endGame('ทหารอียิปต์จับคุณได้!');
+                    return false;
+                }
+
+                if (enemy.y < -ENEMY_HEIGHT) {
+                    enemy.el.remove();
+                    return false;
+                }
+
+                return true;
+            });
+
+            updateStats();
+        }
+
+        function startGame() {
+            gameState = 'playing';
+            instructionsEl.style.display = 'none';
+            resetGame();
+
+            gameInterval = setInterval(gameLoop, 1000 / 60);
+            spawnInterval = setInterval(spawnObjects, 1000);
+
+            const timerInterval = setInterval(() => {
+                if (gameState !== 'playing') {
+                    clearInterval(timerInterval);
+                    return;
+                }
+                timeElapsed++;
+
+                // Barrage Alert
+                if (timeElapsed > 0 && (timeElapsed + 1) % BARRAGE_INTERVAL === 0) {
+                    canvas.classList.add('barrage-alert');
+                    setTimeout(() => {
+                        canvas.classList.remove('barrage-alert');
+                    }, 500);
+                }
+
+                // Spawn Barrage
+                if (timeElapsed > 0 && timeElapsed % BARRAGE_INTERVAL === 0) {
+                    spawnEnemyBarrage();
+                }
+
+                // Difficulty Scaling
+                if (distance < 50) {
+                    enemySpeed = 2.0 + (distance * 0.02);
+                } else {
+                    enemySpeed = 3.0 + ((distance - 50) * 0.015);
+                }
+
+                updateStats();
+            }, 1000);
+        }
+
+        function restartGame() {
+            startGame();
+        }
+
+        // #endregion
+
+        // #region Joystick Logic (NEW)
+
+        function getClientCoords(e) {
+            if (e.touches && e.touches.length) {
+                // Find the active touch or the first touch
+                let touch;
+                if (activeTouchId !== null) {
+                    touch = Array.from(e.touches).find(t => t.identifier === activeTouchId);
+                }
+                return touch || e.touches[0];
+            }
+            return e;
+        }
+
+        function getPosition(e) {
+            const rect = joystickBase.getBoundingClientRect();
+            const client = getClientCoords(e);
+            
+            // ตำแหน่งสัมพัทธ์กับศูนย์กลางของฐานจอยสติ๊ก
+            const x = client.clientX - (rect.left + JOYSTICK_RADIUS);
+            const y = client.clientY - (rect.top + JOYSTICK_RADIUS);
+            
+            return { x, y };
+        }
+
+        function handleStart(e) {
+            if (gameState !== 'playing') return;
+            e.preventDefault();
+            
+            isDragging = true;
+
+            // Store the touch ID if it's a touch event
+            if (e.changedTouches) {
+                activeTouchId = e.changedTouches[0].identifier;
+            }
+
+            handleMove(e);
+        }
+
+        function handleMove(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+
+            const { x, y } = getPosition(e);
+            const distance = Math.sqrt(x * x + y * y);
+            
+            let normalizedX = x;
+            let normalizedY = y;
+
+            if (distance > JOYSTICK_MAX_TRAVEL) {
+                // Clip the position to the max travel radius
+                const angle = Math.atan2(y, x);
+                normalizedX = Math.cos(angle) * JOYSTICK_MAX_TRAVEL;
+                normalizedY = Math.sin(angle) * JOYSTICK_MAX_TRAVEL;
+            }
+
+            // Update thumb position (ใช้ normalizedX/Y)
+            joystickThumb.style.transform = `translate(${normalizedX - (joystickThumb.offsetWidth/2)}px, ${normalizedY - (joystickThumb.offsetHeight/2)}px)`;
+
+            // Update player movement vector (เป็นค่าระหว่าง -1.0 ถึง 1.0)
+            player.moveX = normalizedX / JOYSTICK_MAX_TRAVEL;
+            player.moveY = normalizedY / JOYSTICK_MAX_TRAVEL;
+        }
+
+        function handleEnd(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+
+            // Only end drag if the released touch matches the active touch ID
+            if (e.changedTouches) {
+                const releasedTouch = Array.from(e.changedTouches).find(t => t.identifier === activeTouchId);
+                if (!releasedTouch) return; 
+            }
+
+            isDragging = false;
+            activeTouchId = null;
+
+            // Reset player movement vector
+            player.moveX = 0;
+            player.moveY = 0;
+
+            // Reset thumb position to center
+            joystickThumb.style.transform = 'translate(-50%, -50%)';
+        }
+
+        // Add event listeners for both mouse and touch
+        joystickBase.addEventListener('mousedown', handleStart);
+        joystickBase.addEventListener('touchstart', handleStart);
+
+        document.addEventListener('mousemove', handleMove);
+        document.addEventListener('touchmove', handleMove);
+
+        document.addEventListener('mouseup', handleEnd);
+        document.addEventListener('touchend', handleEnd);
+        document.addEventListener('mouseleave', handleEnd); // For mouse users dragging outside viewport
+
+        // #endregion
+
+        // #region Initialization and Event Handlers
+
+        // Keyboard Event Listeners (Kept for PC play)
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            keys[key] = true;
+            if (key === ' ' && gameState === 'playing') {
+                e.preventDefault();
+                usePower();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', restartGame);
+        playAgainBtn.addEventListener('click', restartGame);
+
+        // Power Button Event Listener
+        powerButtonEl.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (gameState === 'playing' && !powerButtonEl.classList.contains('disabled')) {
+                usePower();
+            }
+        });
+
+        // Initial setup
+        window.addEventListener('load', () => {
+            resetGame();
+            gameOverEl.style.display = 'none';
+            victoryEl.style.display = 'none';
+            mobileControlsEl.classList.remove('active'); 
+        });
+
+        // #endregion
+    </script>
+
+</body>
+
+</html>
